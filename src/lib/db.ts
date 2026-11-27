@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { getConceptDrill } from "@/lib/levels";
 import type {
   BestLevelScore,
   GeminiCoachAnalysis,
@@ -114,11 +115,18 @@ function mapSupabaseProfile(row: Record<string, unknown>): ProfileRecord {
 }
 
 function mapSupabaseSession(row: Record<string, unknown>): TestSessionRecord {
+  const level = Number(row.level);
+  const conceptKey = String(row.concept_key || "mixed-exam");
+  const fallbackConcept = getConceptDrill(level, conceptKey);
+  const conceptLabel = String(row.concept_label || "").trim() || fallbackConcept.fullLabel;
+
   return {
     id: String(row.id),
     profileId: String(row.profile_id),
     profileName: String(row.profile_name),
-    level: Number(row.level),
+    level,
+    conceptKey,
+    conceptLabel,
     questionCount: Number(row.question_count) as QuestionCountOption,
     timerMode: String(row.timer_mode) as TimerMode,
     countdownLimitSec:
@@ -384,32 +392,59 @@ export async function createTestSession(
 
   if (mode === "supabase") {
     const supabase = getSupabaseClient();
+    const basePayload = {
+      profile_id: input.profileId,
+      profile_name: input.profileName,
+      level: input.level,
+      question_count: input.questionCount,
+      timer_mode: input.timerMode,
+      countdown_limit_sec: input.countdownLimitSec,
+      score: input.score,
+      correct_count: input.correctCount,
+      incorrect_count: input.incorrectCount,
+      unanswered_count: input.unansweredCount,
+      accuracy_pct: input.accuracyPct,
+      total_time_sec: input.totalTimeSec,
+      avg_sec_per_question: input.avgSecPerQuestion,
+      target_sec_per_question: input.targetSecPerQuestion,
+      timed_out: input.timedOut,
+      weak_areas: input.weakAreas,
+      ai_notes: input.aiNotes,
+      ai_analysis: input.aiAnalysis,
+      question_results: input.questionResults,
+    };
+
     const { data, error } = await supabase
       .from("test_sessions")
       .insert({
-        profile_id: input.profileId,
-        profile_name: input.profileName,
-        level: input.level,
-        question_count: input.questionCount,
-        timer_mode: input.timerMode,
-        countdown_limit_sec: input.countdownLimitSec,
-        score: input.score,
-        correct_count: input.correctCount,
-        incorrect_count: input.incorrectCount,
-        unanswered_count: input.unansweredCount,
-        accuracy_pct: input.accuracyPct,
-        total_time_sec: input.totalTimeSec,
-        avg_sec_per_question: input.avgSecPerQuestion,
-        target_sec_per_question: input.targetSecPerQuestion,
-        timed_out: input.timedOut,
-        weak_areas: input.weakAreas,
-        ai_notes: input.aiNotes,
-        ai_analysis: input.aiAnalysis,
-        question_results: input.questionResults,
+        ...basePayload,
+        concept_key: input.conceptKey,
+        concept_label: input.conceptLabel,
       })
       .select("*")
       .single();
+
     if (error) {
+      // Resilient fallback if Supabase schema hasn't run ALTER TABLE for concept columns yet
+      if (
+        error.message.includes("concept_key") ||
+        error.message.includes("concept_label")
+      ) {
+        const retry = await supabase
+          .from("test_sessions")
+          .insert(basePayload)
+          .select("*")
+          .single();
+        if (retry.error) {
+          throw new Error(`Supabase createSession error: ${retry.error.message}`);
+        }
+        const mapped = mapSupabaseSession(retry.data);
+        return {
+          ...mapped,
+          conceptKey: input.conceptKey,
+          conceptLabel: input.conceptLabel,
+        };
+      }
       throw new Error(`Supabase createSession error: ${error.message}`);
     }
     return mapSupabaseSession(data);

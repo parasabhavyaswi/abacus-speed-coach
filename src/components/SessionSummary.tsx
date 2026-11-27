@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -14,7 +14,13 @@ import {
   Table2,
   XCircle,
 } from "lucide-react";
-import type { QuestionCountOption, TestSessionRecord } from "@/types/abacus";
+import { getOperationLabel } from "@/lib/levels";
+import type {
+  OperationTag,
+  QuestionAttempt,
+  QuestionCountOption,
+  TestSessionRecord,
+} from "@/types/abacus";
 
 interface SessionSummaryProps {
   session: TestSessionRecord;
@@ -44,15 +50,41 @@ export default function SessionSummary({
       ? "On Target"
       : "Needs Speed";
 
+  const topicStats = useMemo(() => {
+    const map = new Map<OperationTag, QuestionAttempt[]>();
+    for (const q of session.questionResults) {
+      const list = map.get(q.operationType) || [];
+      list.push(q);
+      map.set(q.operationType, list);
+    }
+    return Array.from(map.entries()).map(([op, items]) => {
+      const correct = items.filter((i) => i.isCorrect).length;
+      const answered = items.filter((i) => !i.isUnanswered);
+      const avgSec =
+        answered.length > 0
+          ? answered.reduce((s, i) => s + i.timeSpentSec, 0) / answered.length
+          : 0;
+      return {
+        op,
+        label: getOperationLabel(op),
+        total: items.length,
+        correct,
+        accuracyPct: Math.round((correct / Math.max(1, items.length)) * 100),
+        avgSec,
+        targetSec: items[0]?.targetSec ?? session.targetSecPerQuestion,
+      };
+    });
+  }, [session.questionResults, session.targetSecPerQuestion]);
+
   return (
     <div className="space-y-6">
       {/* Score Overview Header */}
       <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-lg bg-amber-100 px-2.5 py-1 font-mono text-xs font-bold text-amber-900">
-                Level {session.level}
+                {session.conceptLabel || `Level ${session.level}`}
               </span>
               <span className="rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700">
                 {session.questionCount} Questions ·{" "}
@@ -157,6 +189,47 @@ export default function SessionSummary({
             </div>
           </div>
         </div>
+
+        {/* Concept / Topic Breakdown */}
+        {topicStats.length > 0 && (
+          <div className="mt-5 border-t border-stone-100 pt-4">
+            <div className="text-xs font-bold uppercase tracking-wide text-stone-500">
+              Topic Speed & Accuracy Breakdown
+            </div>
+            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {topicStats.map((t) => (
+                <div
+                  key={t.op}
+                  className="rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5"
+                >
+                  <div className="text-xs font-bold text-stone-800">{t.label}</div>
+                  <div className="mt-1 flex items-center justify-between font-mono text-xs">
+                    <span
+                      className={`font-bold ${
+                        t.accuracyPct >= 90
+                          ? "text-emerald-700"
+                          : t.accuracyPct >= 75
+                          ? "text-amber-700"
+                          : "text-rose-700"
+                      }`}
+                    >
+                      {t.correct}/{t.total} ({t.accuracyPct}%)
+                    </span>
+                    <span
+                      className={
+                        t.avgSec > t.targetSec * 1.15
+                          ? "font-bold text-amber-700"
+                          : "text-stone-600"
+                      }
+                    >
+                      {t.avgSec.toFixed(1)}s/Q
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Gemini AI Coach Card */}
@@ -171,7 +244,7 @@ export default function SessionSummary({
                 AI Abacus Weakness & Speed Coach
               </h3>
               <p className="text-xs text-stone-500">
-                Analyzes per-question timing, operation accuracy, and fatigue drift.
+                Analyzes topic accuracy, row/digit timing, visualization pace, and readiness for Level {Math.min(20, session.level + 1)}.
               </p>
             </div>
           </div>
@@ -222,7 +295,7 @@ export default function SessionSummary({
 
               <div className="rounded-xl border border-stone-200 bg-white p-4">
                 <div className="text-xs font-bold uppercase tracking-wide text-rose-700">
-                  2. Where To Improve
+                  2. Where To Improve & Level Readiness
                 </div>
                 <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
                   {analysis.whereToImprove}
@@ -303,7 +376,7 @@ export default function SessionSummary({
                 <tr>
                   <th className="px-4 py-2.5">#</th>
                   <th className="px-4 py-2.5">Problem</th>
-                  <th className="px-4 py-2.5">Op</th>
+                  <th className="px-4 py-2.5">Topic</th>
                   <th className="px-4 py-2.5">Your Ans</th>
                   <th className="px-4 py-2.5">Correct</th>
                   <th className="px-4 py-2.5">Time</th>
@@ -317,8 +390,8 @@ export default function SessionSummary({
                     <td className="px-4 py-2 font-semibold text-stone-900">
                       {q.prompt}
                     </td>
-                    <td className="px-4 py-2 font-sans text-stone-500">
-                      {q.operationType}
+                    <td className="px-4 py-2 font-sans text-stone-600">
+                      {getOperationLabel(q.operationType)}
                     </td>
                     <td className="px-4 py-2">
                       {q.isUnanswered ? "—" : q.userAnswer}

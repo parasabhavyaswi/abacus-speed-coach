@@ -6,7 +6,7 @@ import {
   listTestSessions,
   updateProfileProgress,
 } from "@/lib/db";
-import { getLevelDefinition } from "@/lib/levels";
+import { getConceptDrill } from "@/lib/levels";
 import {
   ALLOWED_QUESTION_COUNTS,
   type QuestionAttempt,
@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
 
     const body = (await req.json()) as {
       level: number;
+      conceptKey?: string;
       questionCount: number;
       timerMode: TimerMode;
       countdownLimitSec: number | null;
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest) {
     };
 
     const level = Math.max(1, Math.min(20, Math.round(Number(body.level) || 1)));
+    const concept = getConceptDrill(level, body.conceptKey);
     const qCountNum = Number(body.questionCount);
     if (!ALLOWED_QUESTION_COUNTS.includes(qCountNum as QuestionCountOption)) {
       return NextResponse.json(
@@ -84,12 +86,13 @@ export async function POST(req: NextRequest) {
     const totalTimeSec = Number(Math.max(0.1, Number(body.totalTimeSec) || 0.1).toFixed(2));
     const answeredCount = Math.max(1, questionCount - unansweredCount);
     const avgSecPerQuestion = Number((totalTimeSec / answeredCount).toFixed(2));
-    const levelDef = getLevelDefinition(level);
 
     const savedSession = await createTestSession({
       profileId: profile.id,
       profileName: profile.name,
       level,
+      conceptKey: concept.key,
+      conceptLabel: concept.fullLabel,
       questionCount,
       timerMode: body.timerMode === "stopwatch" ? "stopwatch" : "countdown",
       countdownLimitSec: body.countdownLimitSec ?? null,
@@ -100,7 +103,7 @@ export async function POST(req: NextRequest) {
       accuracyPct,
       totalTimeSec,
       avgSecPerQuestion,
-      targetSecPerQuestion: levelDef.targetSecPerQuestion,
+      targetSecPerQuestion: concept.targetSecPerQuestion,
       timedOut: Boolean(body.timedOut),
       weakAreas: "",
       aiNotes: "",

@@ -16,7 +16,11 @@ import PracticeRunner from "@/components/PracticeRunner";
 import ProfileGate from "@/components/ProfileGate";
 import ScoreSheetView from "@/components/ScoreSheetView";
 import SessionSummary from "@/components/SessionSummary";
-import { generateQuestions, getRecommendedCountdownSec } from "@/lib/levels";
+import {
+  generateQuestions,
+  getConceptDrill,
+  getRecommendedCountdownSec,
+} from "@/lib/levels";
 import type {
   ProfilePublic,
   QuestionAttempt,
@@ -40,6 +44,8 @@ export default function HomePage() {
 
   // Practice setup state
   const [selectedLevel, setSelectedLevel] = useState<number>(1);
+  const [selectedConceptKey, setSelectedConceptKey] =
+    useState<string>("mixed-exam");
   const [questionCount, setQuestionCount] = useState<QuestionCountOption>(20);
   const [timerMode, setTimerMode] = useState<TimerMode>("countdown");
   const [customCountdownSec, setCustomCountdownSec] = useState<number | null>(
@@ -48,6 +54,7 @@ export default function HomePage() {
 
   // Active test state
   const [activeQuestions, setActiveQuestions] = useState<QuestionItem[]>([]);
+  const [activeConceptLabel, setActiveConceptLabel] = useState<string>("");
   const [activeCountdownLimit, setActiveCountdownLimit] = useState<
     number | null
   >(null);
@@ -109,6 +116,7 @@ export default function HomePage() {
     setActiveProfile(profile);
     setAuthToken(token);
     setSelectedLevel(profile.currentLevel);
+    setSelectedConceptKey("mixed-exam");
     setCustomCountdownSec(null);
     setView("setup");
   }
@@ -133,18 +141,29 @@ export default function HomePage() {
   ) {
     const lvl = overrideLevel ?? selectedLevel;
     const cnt = overrideCount ?? questionCount;
-    if (overrideLevel !== undefined) setSelectedLevel(overrideLevel);
+    const cKey =
+      overrideLevel !== undefined && overrideLevel !== selectedLevel
+        ? "mixed-exam"
+        : selectedConceptKey;
+
+    if (overrideLevel !== undefined) {
+      setSelectedLevel(overrideLevel);
+      if (overrideLevel !== selectedLevel) setSelectedConceptKey("mixed-exam");
+    }
     if (overrideCount !== undefined) setQuestionCount(overrideCount);
 
-    const qs = generateQuestions(lvl, cnt);
+    const concept = getConceptDrill(lvl, cKey);
+    const qs = generateQuestions(lvl, cnt, concept.key);
     const limitSec =
       timerMode === "countdown"
         ? overrideLevel !== undefined || overrideCount !== undefined
-          ? getRecommendedCountdownSec(lvl, cnt)
-          : customCountdownSec ?? getRecommendedCountdownSec(lvl, cnt)
+          ? getRecommendedCountdownSec(lvl, cnt, concept.key)
+          : customCountdownSec ??
+            getRecommendedCountdownSec(lvl, cnt, concept.key)
         : null;
 
     setActiveQuestions(qs);
+    setActiveConceptLabel(concept.fullLabel);
     setActiveCountdownLimit(limitSec);
     setSaveError("");
     setCoachError("");
@@ -171,6 +190,7 @@ export default function HomePage() {
         },
         body: JSON.stringify({
           level: selectedLevel,
+          conceptKey: selectedConceptKey,
           questionCount,
           timerMode,
           countdownLimitSec: activeCountdownLimit,
@@ -327,10 +347,12 @@ export default function HomePage() {
           <PracticeConfig
             profile={activeProfile}
             selectedLevel={selectedLevel}
+            selectedConceptKey={selectedConceptKey}
             questionCount={questionCount}
             timerMode={timerMode}
             customCountdownSec={customCountdownSec}
             onSelectLevel={setSelectedLevel}
+            onSelectConceptKey={setSelectedConceptKey}
             onSelectQuestionCount={setQuestionCount}
             onSelectTimerMode={setTimerMode}
             onChangeCustomCountdownSec={setCustomCountdownSec}
@@ -342,6 +364,7 @@ export default function HomePage() {
           <PracticeRunner
             profileName={activeProfile.name}
             level={selectedLevel}
+            conceptLabel={activeConceptLabel}
             questions={activeQuestions}
             timerMode={timerMode}
             countdownLimitSec={activeCountdownLimit}

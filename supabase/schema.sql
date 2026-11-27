@@ -1,5 +1,5 @@
 -- Abacus Speed Coach (Levels 1-20) Cloud Schema for Supabase Postgres
--- Run this SQL once in your Supabase SQL Editor.
+-- Run this SQL once in your Supabase SQL Editor (safe to re-run on upgrades).
 
 create extension if not exists "pgcrypto";
 
@@ -19,6 +19,8 @@ create table if not exists public.test_sessions (
   profile_id uuid not null references public.profiles(id) on delete cascade,
   profile_name text not null,
   level integer not null check (level between 1 and 20),
+  concept_key text not null default 'mixed-exam',
+  concept_label text not null default '',
   question_count integer not null check (question_count in (10,20,30,40,50,60,70,80,90,100)),
   timer_mode text not null check (timer_mode in ('countdown', 'stopwatch')),
   countdown_limit_sec integer,
@@ -37,6 +39,12 @@ create table if not exists public.test_sessions (
   question_results jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
+
+-- Safe migration if upgrading an existing database
+alter table public.test_sessions
+  add column if not exists concept_key text not null default 'mixed-exam';
+alter table public.test_sessions
+  add column if not exists concept_label text not null default '';
 
 create index if not exists idx_test_sessions_profile_created
   on public.test_sessions (profile_id, created_at desc);

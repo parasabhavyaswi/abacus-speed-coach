@@ -5,12 +5,14 @@ import {
   Check,
   Clock,
   Delete,
+  Eye,
   Flag,
   HelpCircle,
+  RotateCcw,
   Timer,
   X,
 } from "lucide-react";
-import { getLevelDefinition } from "@/lib/levels";
+import { getLevelDefinition, getOperationLabel } from "@/lib/levels";
 import type {
   QuestionAttempt,
   QuestionItem,
@@ -20,6 +22,7 @@ import type {
 interface PracticeRunnerProps {
   profileName: string;
   level: number;
+  conceptLabel: string;
   questions: QuestionItem[];
   timerMode: TimerMode;
   countdownLimitSec: number | null;
@@ -38,7 +41,11 @@ function formatClock(sec: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-function answersMatch(userVal: number, correctVal: number, allowDecimals: boolean): boolean {
+function answersMatch(
+  userVal: number,
+  correctVal: number,
+  allowDecimals: boolean
+): boolean {
   if (!allowDecimals) {
     return userVal === correctVal;
   }
@@ -48,6 +55,7 @@ function answersMatch(userVal: number, correctVal: number, allowDecimals: boolea
 export default function PracticeRunner({
   profileName,
   level,
+  conceptLabel,
   questions,
   timerMode,
   countdownLimitSec,
@@ -62,6 +70,12 @@ export default function PracticeRunner({
   const [showHint, setShowHint] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
 
+  // Visualization Flash Mode state (for Visualization / Mental Anzan questions)
+  const [flashStep, setFlashStep] = useState<number>(0);
+  const [flashDone, setFlashDone] = useState<boolean>(false);
+  const [revealAllRows, setRevealAllRows] = useState<boolean>(false);
+  const [flashTrigger, setFlashTrigger] = useState<number>(0);
+
   const sessionStartRef = useRef<number>(Date.now());
   const questionStartRef = useRef<number>(Date.now());
   const resultsRef = useRef<QuestionAttempt[]>([]);
@@ -69,6 +83,37 @@ export default function PracticeRunner({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const currentQuestion = questions[currentIndex];
+  const isVisQuestion = Boolean(
+    currentQuestion?.isVisualization && currentQuestion.layout === "vertical"
+  );
+
+  // Sequential flash timer for Visualization Mode
+  useEffect(() => {
+    if (!currentQuestion || !isVisQuestion) {
+      setFlashDone(true);
+      return;
+    }
+
+    setFlashStep(0);
+    setFlashDone(false);
+    setRevealAllRows(false);
+
+    const msPerRow = currentQuestion.flashMsPerRow ?? 1200;
+    const totalRows = currentQuestion.rows.length;
+
+    const timer = setInterval(() => {
+      setFlashStep((prev) => {
+        if (prev + 1 >= totalRows) {
+          clearInterval(timer);
+          setFlashDone(true);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, msPerRow);
+
+    return () => clearInterval(timer);
+  }, [currentIndex, currentQuestion, flashTrigger, isVisQuestion]);
 
   const finalizeSession = useCallback(
     (timedOut: boolean) => {
@@ -79,7 +124,6 @@ export default function PracticeRunner({
         ((Date.now() - sessionStartRef.current) / 1000).toFixed(2)
       );
 
-      // Fill any remaining unanswered questions if timed out or ended early
       const completed = [...resultsRef.current];
       for (let i = completed.length; i < totalQuestions; i++) {
         const q = questions[i];
@@ -107,7 +151,6 @@ export default function PracticeRunner({
     [countdownLimitSec, onComplete, questions, totalQuestions]
   );
 
-  // Live 200ms timer tick for smooth countdown / stopwatch
   useEffect(() => {
     const interval = setInterval(() => {
       const nowSec = (Date.now() - sessionStartRef.current) / 1000;
@@ -126,18 +169,25 @@ export default function PracticeRunner({
 
   useEffect(() => {
     inputRef.current?.focus();
-  }, [currentIndex]);
+  }, [currentIndex, flashDone]);
 
   const submitCurrentAnswer = useCallback(() => {
     if (finishedRef.current || !currentQuestion) return;
 
     const trimmed = answerInput.trim();
-    const parsed = trimmed === "" || trimmed === "-" || trimmed === "." ? null : Number(trimmed);
+    const parsed =
+      trimmed === "" || trimmed === "-" || trimmed === "."
+        ? null
+        : Number(trimmed);
     const validNumber = parsed !== null && !Number.isNaN(parsed) ? parsed : null;
     const isUnanswered = validNumber === null;
     const isCorrect =
       validNumber !== null &&
-      answersMatch(validNumber, currentQuestion.correctAnswer, levelDef.allowDecimals);
+      answersMatch(
+        validNumber,
+        currentQuestion.correctAnswer,
+        levelDef.allowDecimals
+      );
 
     const timeSpentSec = Number(
       Math.max(0.1, (Date.now() - questionStartRef.current) / 1000).toFixed(2)
@@ -182,7 +232,6 @@ export default function PracticeRunner({
   }
 
   function sanitizeAndSetInput(raw: string) {
-    // Allow optional leading '-' and optional decimal point
     let cleaned = raw.replace(/[^0-9.-]/g, "");
     if (cleaned.indexOf("-") > 0) {
       cleaned = cleaned.replace(/-/g, "");
@@ -202,7 +251,9 @@ export default function PracticeRunner({
     } else if (key === "-") {
       setAnswerInput((prev) => (prev.startsWith("-") ? prev.slice(1) : `-${prev}`));
     } else if (key === ".") {
-      setAnswerInput((prev) => (prev.includes(".") ? prev : prev === "" ? "0." : `${prev}.`));
+      setAnswerInput((prev) =>
+        prev.includes(".") ? prev : prev === "" ? "0." : `${prev}.`
+      );
     } else {
       setAnswerInput((prev) => (prev.length >= 12 ? prev : `${prev}${key}`));
     }
@@ -226,12 +277,12 @@ export default function PracticeRunner({
       {/* Top Status Strip */}
       <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-lg bg-stone-900 px-2.5 py-1 text-xs font-bold text-white">
               {profileName}
             </span>
             <span className="rounded-lg bg-amber-100 px-2.5 py-1 font-mono text-xs font-bold text-amber-900">
-              Level {level}
+              {conceptLabel}
             </span>
             <span className="font-mono text-sm font-bold text-stone-700">
               Q {currentIndex + 1} / {totalQuestions}
@@ -288,8 +339,8 @@ export default function PracticeRunner({
         </div>
 
         <div className="mt-2 flex items-center justify-between text-[11px] text-stone-500">
-          <span className="uppercase tracking-wide">
-            Op: {currentQuestion.operationType}
+          <span className="font-semibold text-stone-600">
+            Topic: {getOperationLabel(currentQuestion.operationType)}
           </span>
           <span className="font-mono tabular-nums">
             Q Pace: {questionElapsed.toFixed(1)}s / Target{" "}
@@ -301,7 +352,50 @@ export default function PracticeRunner({
       {/* Main Question Card */}
       <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-col items-center">
-          {currentQuestion.layout === "vertical" ? (
+          {isVisQuestion && !revealAllRows ? (
+            <div className="w-full max-w-xs rounded-2xl border border-purple-200 bg-gradient-to-b from-purple-50 to-stone-50 px-6 py-6 text-center">
+              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-purple-800">
+                <span className="inline-flex items-center gap-1">
+                  <Eye className="h-3.5 w-3.5" /> Visualization
+                </span>
+                <span className="font-mono">
+                  {flashDone
+                    ? "Enter Answer"
+                    : `Row ${flashStep + 1} / ${currentQuestion.rows.length}`}
+                </span>
+              </div>
+
+              <div className="my-5 flex min-h-[64px] items-center justify-center font-mono text-4xl font-bold text-stone-900 tabular-nums sm:text-5xl">
+                {flashDone ? (
+                  <span className="text-xl font-semibold text-purple-800">
+                    = ? (Mental Total)
+                  </span>
+                ) : (
+                  <span key={`${currentIndex}-${flashStep}`}>
+                    {currentQuestion.rows[flashStep]}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFlashTrigger((n) => n + 1)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-white px-2.5 py-1 text-xs font-semibold text-purple-800 hover:bg-purple-50"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Replay Flash
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRevealAllRows(true)}
+                  className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-100"
+                >
+                  Show All Rows
+                </button>
+              </div>
+            </div>
+          ) : currentQuestion.layout === "vertical" ? (
             <div className="min-w-[180px] rounded-2xl border border-stone-100 bg-stone-50 px-8 py-5 font-mono text-3xl font-bold tracking-tight text-stone-900 tabular-nums sm:text-4xl">
               <div className="flex flex-col items-end space-y-1.5">
                 {currentQuestion.rows.map((row, idx) => (
@@ -364,59 +458,73 @@ export default function PracticeRunner({
 
         {/* Touch / Tablet Speed Keypad */}
         <div className="mx-auto mt-6 grid max-w-xs grid-cols-4 gap-2 sm:max-w-sm">
-          {["7", "8", "9", "BACK", "4", "5", "6", "CLEAR", "1", "2", "3", "-", "0", ".", "SUBMIT"].map(
-            (k) => {
-              if (k === "SUBMIT") {
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={submitCurrentAnswer}
-                    className="col-span-2 rounded-xl bg-stone-900 py-3 text-sm font-bold text-white active:scale-[0.98]"
-                  >
-                    Enter ↵
-                  </button>
-                );
-              }
-              if (k === "BACK") {
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => pressKeypad("BACK")}
-                    aria-label="Backspace"
-                    className="flex items-center justify-center rounded-xl border border-stone-200 bg-stone-100 py-3 text-stone-700 hover:bg-stone-200 active:scale-[0.98]"
-                  >
-                    <Delete className="h-5 w-5" />
-                  </button>
-                );
-              }
-              if (k === "CLEAR") {
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => pressKeypad("CLEAR")}
-                    className="rounded-xl border border-stone-200 bg-stone-100 py-3 text-xs font-bold text-stone-700 hover:bg-stone-200 active:scale-[0.98]"
-                  >
-                    CLR
-                  </button>
-                );
-              }
-              const disabledDot = k === "." && !levelDef.allowDecimals;
+          {[
+            "7",
+            "8",
+            "9",
+            "BACK",
+            "4",
+            "5",
+            "6",
+            "CLEAR",
+            "1",
+            "2",
+            "3",
+            "-",
+            "0",
+            ".",
+            "SUBMIT",
+          ].map((k) => {
+            if (k === "SUBMIT") {
               return (
                 <button
                   key={k}
                   type="button"
-                  disabled={disabledDot}
-                  onClick={() => pressKeypad(k)}
-                  className="rounded-xl border border-stone-200 bg-stone-50 py-3 font-mono text-lg font-bold text-stone-900 hover:bg-stone-100 active:scale-[0.98] disabled:opacity-35"
+                  onClick={submitCurrentAnswer}
+                  className="col-span-2 rounded-xl bg-stone-900 py-3 text-sm font-bold text-white active:scale-[0.98]"
                 >
-                  {k}
+                  Enter ↵
                 </button>
               );
             }
-          )}
+            if (k === "BACK") {
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => pressKeypad("BACK")}
+                  aria-label="Backspace"
+                  className="flex items-center justify-center rounded-xl border border-stone-200 bg-stone-100 py-3 text-stone-700 hover:bg-stone-200 active:scale-[0.98]"
+                >
+                  <Delete className="h-5 w-5" />
+                </button>
+              );
+            }
+            if (k === "CLEAR") {
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => pressKeypad("CLEAR")}
+                  className="rounded-xl border border-stone-200 bg-stone-100 py-3 text-xs font-bold text-stone-700 hover:bg-stone-200 active:scale-[0.98]"
+                >
+                  CLR
+                </button>
+              );
+            }
+            const disabledDot = k === "." && !levelDef.allowDecimals;
+            return (
+              <button
+                key={k}
+                type="button"
+                disabled={disabledDot}
+                onClick={() => pressKeypad(k)}
+                className="rounded-xl border border-stone-200 bg-stone-50 py-3 font-mono text-lg font-bold text-stone-900 hover:bg-stone-100 active:scale-[0.98] disabled:opacity-35"
+              >
+                {k}
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

@@ -1,10 +1,17 @@
 "use client";
 
 import React from "react";
-import { Award, Clock, Play, Sparkles, Timer } from "lucide-react";
-import { LEVELS, getLevelDefinition, getRecommendedCountdownSec } from "@/lib/levels";
+import { Award, BookOpen, Clock, Eye, Play, Sparkles, Timer } from "lucide-react";
+import {
+  LEVELS,
+  getConceptDrill,
+  getConceptsForLevel,
+  getLevelDefinition,
+  getRecommendedCountdownSec,
+} from "@/lib/levels";
 import {
   ALLOWED_QUESTION_COUNTS,
+  type ConceptCategory,
   type ProfilePublic,
   type QuestionCountOption,
   type TimerMode,
@@ -13,10 +20,12 @@ import {
 interface PracticeConfigProps {
   profile: ProfilePublic;
   selectedLevel: number;
+  selectedConceptKey: string;
   questionCount: QuestionCountOption;
   timerMode: TimerMode;
   customCountdownSec: number | null;
   onSelectLevel: (level: number) => void;
+  onSelectConceptKey: (conceptKey: string) => void;
   onSelectQuestionCount: (count: QuestionCountOption) => void;
   onSelectTimerMode: (mode: TimerMode) => void;
   onChangeCustomCountdownSec: (sec: number | null) => void;
@@ -38,20 +47,36 @@ const TIER_COLORS: Record<string, string> = {
   Master: "bg-purple-50 text-purple-800 border-purple-200",
 };
 
+const CATEGORY_BADGE: Record<ConceptCategory, string> = {
+  "Exam / Mixed": "bg-stone-900 text-white",
+  "Add/Sub": "bg-amber-100 text-amber-900",
+  Multiplication: "bg-sky-100 text-sky-900",
+  Division: "bg-emerald-100 text-emerald-900",
+  Visualization: "bg-purple-100 text-purple-900",
+};
+
 export default function PracticeConfig({
   profile,
   selectedLevel,
+  selectedConceptKey,
   questionCount,
   timerMode,
   customCountdownSec,
   onSelectLevel,
+  onSelectConceptKey,
   onSelectQuestionCount,
   onSelectTimerMode,
   onChangeCustomCountdownSec,
   onStartTest,
 }: PracticeConfigProps) {
   const levelDef = getLevelDefinition(selectedLevel);
-  const recommendedSec = getRecommendedCountdownSec(selectedLevel, questionCount);
+  const concepts = getConceptsForLevel(selectedLevel);
+  const activeConcept = getConceptDrill(selectedLevel, selectedConceptKey);
+  const recommendedSec = getRecommendedCountdownSec(
+    selectedLevel,
+    questionCount,
+    activeConcept.key
+  );
   const effectiveCountdownSec = customCountdownSec ?? recommendedSec;
   const levelBest = profile.bestScores[String(selectedLevel)];
 
@@ -72,13 +97,20 @@ export default function PracticeConfig({
               . You can practice any level freely.
             </p>
           </div>
-          <span
-            className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-              TIER_COLORS[levelDef.tier] || "bg-stone-100 text-stone-700"
-            }`}
-          >
-            {levelDef.tier} Tier
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {levelDef.syllabusNote && (
+              <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">
+                {levelDef.syllabusNote}
+              </span>
+            )}
+            <span
+              className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                TIER_COLORS[levelDef.tier] || "bg-stone-100 text-stone-700"
+              }`}
+            >
+              {levelDef.tier} Tier
+            </span>
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-5 md:grid-cols-10">
@@ -92,6 +124,7 @@ export default function PracticeConfig({
                 type="button"
                 onClick={() => {
                   onSelectLevel(lvl.level);
+                  onSelectConceptKey("mixed-exam");
                   onChangeCustomCountdownSec(null);
                 }}
                 className={`relative flex flex-col items-center justify-center rounded-xl border px-2 py-2.5 text-center transition ${
@@ -154,10 +187,10 @@ export default function PracticeConfig({
             <div className="flex shrink-0 gap-3 text-right">
               <div className="rounded-lg border border-stone-200 bg-white px-3 py-2">
                 <div className="text-[10px] font-semibold uppercase text-stone-400">
-                  Target Pace
+                  Drill Pace
                 </div>
                 <div className="font-mono text-sm font-bold text-stone-900">
-                  {levelDef.targetSecPerQuestion.toFixed(1)}s / Q
+                  {activeConcept.targetSecPerQuestion.toFixed(1)}s / Q
                 </div>
               </div>
               {levelBest && (
@@ -176,12 +209,77 @@ export default function PracticeConfig({
         </div>
       </section>
 
+      {/* Concept / Syllabus Topic Selector */}
+      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <BookOpen className="h-5 w-5 text-amber-600" />
+            <div>
+              <h2 className="text-base font-bold text-stone-900 sm:text-lg">
+                2. Select Concept / Syllabus Drill
+              </h2>
+              <p className="text-xs text-stone-500 sm:text-sm">
+                Focus on a specific topic (e.g. 2D 7 Rows, 4D 5 Rows, 2×2 Mult, 4÷1 Div, Visualization) or run a full Mixed Exam Set.
+              </p>
+            </div>
+          </div>
+          {activeConcept.isVisualization && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-3 py-1 text-xs font-bold text-purple-900">
+              <Eye className="h-3.5 w-3.5" />
+              Flash {( (activeConcept.flashMsPerRow ?? 1200) / 1000).toFixed(2)}s/row
+            </span>
+          )}
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {concepts.map((concept) => {
+            const active = concept.key === activeConcept.key;
+            return (
+              <button
+                key={concept.key}
+                type="button"
+                onClick={() => {
+                  onSelectConceptKey(concept.key);
+                  onChangeCustomCountdownSec(null);
+                }}
+                className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition ${
+                  active
+                    ? "border-amber-600 bg-amber-50/70 ring-1 ring-amber-500"
+                    : "border-stone-200 bg-stone-50/50 hover:border-amber-300 hover:bg-stone-50"
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                        CATEGORY_BADGE[concept.category]
+                      }`}
+                    >
+                      {concept.category}
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-stone-500">
+                      {concept.targetSecPerQuestion.toFixed(1)}s/Q
+                    </span>
+                  </div>
+                  <div className="mt-2 text-sm font-bold text-stone-900">
+                    {concept.label}
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                    {concept.description}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Question Limit (10-100) + Timer Configuration */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Strict Question Count */}
         <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
           <h2 className="text-base font-bold text-stone-900 sm:text-lg">
-            2. Question Limit (10 – 100)
+            3. Question Limit (10 – 100)
           </h2>
           <p className="mt-0.5 text-xs text-stone-500 sm:text-sm">
             Strict session length. Grading triggers automatically at the final question.
@@ -214,10 +312,10 @@ export default function PracticeConfig({
         {/* Timer & Pacing */}
         <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
           <h2 className="text-base font-bold text-stone-900 sm:text-lg">
-            3. Timer & Pace Mode
+            4. Timer & Pace Mode
           </h2>
           <p className="mt-0.5 text-xs text-stone-500 sm:text-sm">
-            Timer adapts automatically to Level {selectedLevel} × {questionCount} questions.
+            Timer adapts automatically to {activeConcept.label} × {questionCount} questions.
           </p>
 
           <div className="mt-4 grid grid-cols-2 gap-2">
@@ -299,7 +397,7 @@ export default function PracticeConfig({
               Stopwatch counts upward without auto-stopping while showing live pace
               comparison against the{" "}
               <span className="font-mono font-semibold text-stone-900">
-                {levelDef.targetSecPerQuestion.toFixed(1)}s/Q
+                {activeConcept.targetSecPerQuestion.toFixed(1)}s/Q
               </span>{" "}
               target ({formatDuration(recommendedSec)} total benchmark).
             </div>
@@ -315,7 +413,7 @@ export default function PracticeConfig({
           </div>
           <div>
             <div className="text-sm font-bold text-stone-900">
-              Ready: Level {selectedLevel} · {questionCount} Questions ·{" "}
+              Ready: {activeConcept.fullLabel} · {questionCount} Questions ·{" "}
               {timerMode === "countdown"
                 ? `${formatDuration(effectiveCountdownSec)} Countdown`
                 : "Stopwatch"}

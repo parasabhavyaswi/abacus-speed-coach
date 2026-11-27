@@ -150,6 +150,9 @@ export default function ScoreSheetView({
                 <th className="whitespace-nowrap border-r border-stone-200 px-3 py-2.5 text-center">
                   Level
                 </th>
+                <th className="min-w-[160px] whitespace-nowrap border-r border-stone-200 px-3 py-2.5">
+                  Concept / Topic
+                </th>
                 <th className="whitespace-nowrap border-r border-stone-200 px-3 py-2.5 text-right">
                   Questions
                 </th>
@@ -177,7 +180,7 @@ export default function ScoreSheetView({
               {filteredSessions.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={11}
+                    colSpan={12}
                     className="px-6 py-12 text-center text-sm text-stone-500"
                   >
                     {loading
@@ -209,6 +212,9 @@ export default function ScoreSheetView({
                         </td>
                         <td className="whitespace-nowrap border-r border-stone-200 px-3 py-2 text-center font-mono font-bold text-amber-800">
                           L{s.level}
+                        </td>
+                        <td className="whitespace-nowrap border-r border-stone-200 px-3 py-2 font-medium text-stone-800">
+                          {s.conceptLabel || `Level ${s.level} - Mixed / Exam Set`}
                         </td>
                         <td className="whitespace-nowrap border-r border-stone-200 px-3 py-2 text-right font-mono text-stone-700">
                           {s.questionCount}
@@ -252,7 +258,7 @@ export default function ScoreSheetView({
                       </tr>
                       {isExpanded && s.aiAnalysis && (
                         <tr className="bg-amber-50/50">
-                          <td colSpan={11} className="border-t border-amber-200 p-4">
+                          <td colSpan={12} className="border-t border-amber-200 p-4">
                             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                               <div>
                                 <div className="flex items-center gap-1 text-[11px] font-bold uppercase text-amber-800">

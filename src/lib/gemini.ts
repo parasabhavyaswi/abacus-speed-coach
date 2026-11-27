@@ -1,4 +1,4 @@
-import { getLevelDefinition } from "@/lib/levels";
+import { getLevelDefinition, getOperationLabel } from "@/lib/levels";
 import {
   ALLOWED_QUESTION_COUNTS,
   type GeminiCoachAnalysis,
@@ -12,6 +12,7 @@ const GEMINI_MODEL = "gemini-2.5-flash";
 
 interface OpBreakdown {
   operationType: OperationTag;
+  topicLabel: string;
   attempts: number;
   correct: number;
   accuracyPct: number;
@@ -39,6 +40,7 @@ function summarizeSessionMetrics(session: TestSessionRecord) {
       const targetSec = items[0]?.targetSec ?? session.targetSecPerQuestion;
       return {
         operationType: op,
+        topicLabel: getOperationLabel(op),
         attempts: items.length,
         correct,
         accuracyPct: Math.round((correct / Math.max(1, items.length)) * 100),
@@ -76,6 +78,7 @@ function summarizeSessionMetrics(session: TestSessionRecord) {
     .map((q) => ({
       prompt: q.prompt,
       operationType: q.operationType,
+      topicLabel: getOperationLabel(q.operationType),
       timeSpentSec: Number(q.timeSpentSec.toFixed(2)),
       targetSec: q.targetSec,
       isCorrect: q.isCorrect,
@@ -149,16 +152,16 @@ export function buildFallbackCoachAnalysis(
   const slowParts: string[] = [];
   if (session.avgSecPerQuestion > session.targetSecPerQuestion * 1.1) {
     slowParts.push(
-      `Overall pace (${session.avgSecPerQuestion.toFixed(1)}s/Q) was slower than the Level ${session.level} target (${session.targetSecPerQuestion.toFixed(1)}s/Q).`
+      `Overall pace on ${session.conceptLabel || `Level ${session.level}`} (${session.avgSecPerQuestion.toFixed(1)}s/Q) was slower than target (${session.targetSecPerQuestion.toFixed(1)}s/Q).`
     );
   } else {
     slowParts.push(
-      `Pace was on target at ${session.avgSecPerQuestion.toFixed(1)}s/Q (target ${session.targetSecPerQuestion.toFixed(1)}s/Q).`
+      `Pace on ${session.conceptLabel || `Level ${session.level}`} was on target at ${session.avgSecPerQuestion.toFixed(1)}s/Q (target ${session.targetSecPerQuestion.toFixed(1)}s/Q).`
     );
   }
   if (slowestOp && slowestOp.avgSec > slowestOp.targetSec) {
     slowParts.push(
-      `Slowest operation: ${slowestOp.operationType} averaging ${slowestOp.avgSec.toFixed(1)}s/Q.`
+      `Slowest topic: ${slowestOp.topicLabel} averaging ${slowestOp.avgSec.toFixed(1)}s/Q.`
     );
   }
   if (lateSlowdown) {
@@ -175,7 +178,7 @@ export function buildFallbackCoachAnalysis(
   const improveParts: string[] = [];
   if (weakestOp && weakestOp.accuracyPct < 85) {
     improveParts.push(
-      `Focus on ${weakestOp.operationType} (${weakestOp.accuracyPct}% accuracy).`
+      `Drill ${weakestOp.topicLabel} (${weakestOp.accuracyPct}% accuracy).`
     );
   }
   if (metrics.errorSignatures.offByFive > 0) {
@@ -185,7 +188,7 @@ export function buildFallbackCoachAnalysis(
   }
   if (metrics.errorSignatures.offByTen > 0) {
     improveParts.push(
-      `Detected ${metrics.errorSignatures.offByTen} error(s) off by 10 — watch tens-rod carry/borrow Big Friends transitions.`
+      `Detected ${metrics.errorSignatures.offByTen} error(s) off by 10 — watch tens-rod carry/borrow transitions.`
     );
   }
   if (metrics.errorSignatures.signErrors > 0) {
@@ -200,7 +203,7 @@ export function buildFallbackCoachAnalysis(
   }
   if (improveParts.length === 0) {
     improveParts.push(
-      `Strong control of ${def.title}; keep tightening bead visualization speed while preserving ≥90% accuracy.`
+      `Strong control of ${session.conceptLabel || def.title}; keep sharpening mental visualization speed while keeping ≥90% accuracy.`
     );
   }
 
@@ -233,25 +236,27 @@ export function buildFallbackCoachAnalysis(
   const actionableSteps: string[] = [];
   if (recommendation === "level_up") {
     actionableSteps.push(
-      `Advance to Level ${recommendedLevel} with a ${recommendedQuestionCount}-question Countdown set to test your speed on harder rods.`
+      `Ready to advance from Level ${session.level} to Level ${recommendedLevel}! Start with a ${recommendedQuestionCount}-question Countdown set.`
     );
   } else if (recommendation === "step_back") {
     actionableSteps.push(
-      `Step back to Level ${recommendedLevel} for one ${recommendedQuestionCount}-question Stopwatch warm-up until accuracy exceeds 90%.`
+      `Consolidate at Level ${recommendedLevel} with a ${recommendedQuestionCount}-question Stopwatch warm-up until accuracy exceeds 90%.`
     );
   } else {
     actionableSteps.push(
-      `Repeat Level ${session.level} with ${recommendedQuestionCount} questions (${
-        session.accuracyPct < 85 ? "Stopwatch mode for clean bead form" : "Countdown mode to push pace"
+      `Repeat ${session.conceptLabel || `Level ${session.level}`} with ${recommendedQuestionCount} questions (${
+        session.accuracyPct < 85
+          ? "Stopwatch mode for clean bead form"
+          : "Countdown mode to push speed"
       }).`
     );
   }
 
   if (slowestOp) {
     actionableSteps.push(
-      `Drill ${slowestOp.operationType} rhythm: aim to shave ${(
+      `Focus on ${slowestOp.topicLabel}: trim ${(
         Math.max(0.5, slowestOp.avgSec - slowestOp.targetSec * 0.9)
-      ).toFixed(1)}s off each problem.`
+      ).toFixed(1)}s per question using targeted topic drills.`
     );
   }
 
@@ -259,14 +264,14 @@ export function buildFallbackCoachAnalysis(
     const prev = recentSessions[0];
     const deltaAcc = session.accuracyPct - prev.accuracyPct;
     actionableSteps.push(
-      `Trend vs prior session (Level ${prev.level}): accuracy ${
+      `Trend vs prior session (${prev.conceptLabel || `Level ${prev.level}`}): accuracy ${
         deltaAcc >= 0 ? `+${deltaAcc.toFixed(1)}%` : `${deltaAcc.toFixed(1)}%`
       }.`
     );
   }
 
   const weakTags: string[] = [];
-  if (weakestOp && weakestOp.accuracyPct < 88) weakTags.push(weakestOp.operationType);
+  if (weakestOp && weakestOp.accuracyPct < 88) weakTags.push(weakestOp.topicLabel);
   if (session.avgSecPerQuestion > session.targetSecPerQuestion * 1.15)
     weakTags.push("pacing");
   if (lateSlowdown || lateAccuracyDrop) weakTags.push("endurance");
@@ -314,6 +319,7 @@ export async function analyzeSessionWithGemini(
   const recentRows = recentSessions.slice(0, 5).map((r) => ({
     date: r.createdAt.slice(0, 10),
     level: r.level,
+    concept: r.conceptLabel,
     questionCount: r.questionCount,
     accuracyPct: r.accuracyPct,
     avgSecPerQuestion: r.avgSecPerQuestion,
@@ -326,6 +332,8 @@ export async function analyzeSessionWithGemini(
       level: session.level,
       levelTitle: levelDef.title,
       tier: levelDef.tier,
+      conceptKey: session.conceptKey,
+      conceptLabel: session.conceptLabel,
       questionCount: session.questionCount,
       timerMode: session.timerMode,
       score: session.score,
@@ -337,7 +345,7 @@ export async function analyzeSessionWithGemini(
       avgSecPerQuestion: session.avgSecPerQuestion,
       targetSecPerQuestion: session.targetSecPerQuestion,
       timedOut: session.timedOut,
-      operationBreakdown: metrics.opBreakdown,
+      conceptOperationBreakdown: metrics.opBreakdown,
       firstHalf: metrics.firstHalf,
       secondHalf: metrics.secondHalf,
       slowestQuestions: metrics.slowestQuestions,
@@ -346,16 +354,16 @@ export async function analyzeSessionWithGemini(
     recentProfileHistory: recentRows,
   };
 
-  const systemPrompt = `You are an expert Soroban Abacus & Mental Arithmetic (Anzan) coach analyzing a student's completed speed test across Levels 1-20.
-Respond ONLY with valid JSON matching this exact schema:
+  const systemPrompt = `You are an expert Soroban Abacus & Mental Arithmetic (Anzan) coach trained on Viswam Edutech Level 5 Seniors (2D 5/7 rows, 3D/4D 5 rows, 2x2/3x1/4x1 mult, 2÷1/3÷1/4÷1 div, Visualization) and Levels 6-20 progression.
+Analyze this student's completed session and respond ONLY with valid JSON matching this exact schema:
 {
-  "whereSlow": "1-2 concise sentences identifying exactly where the student slowed down (specific operations, late-session fatigue, digit length, or unanswered timeout).",
-  "whereToImprove": "1-2 concise sentences identifying specific abacus/mental bottlenecks (e.g. Small Friends ±5, Big Friends ±10 carry, 2x2 alignment, sign flips, or rushing).",
-  "actionableSteps": ["2 to 4 short concrete practice instructions mentioning specific Level (1-20), Question Count (10-100), and Timer Mode (Countdown or Stopwatch)."],
+  "whereSlow": "1-2 concise sentences identifying which exact concept, row count, digit length, or topic (e.g. 2-Digit 7 Rows, 4-Digit 5 Rows, 2x2 Multiplication, 4÷1 Division, Visualization, or late-session fatigue) slowed the student down.",
+  "whereToImprove": "1-2 concise sentences identifying specific abacus/mental bottlenecks and explicitly stating whether they are ready to advance from Level ${session.level} to Level ${Math.min(20, session.level + 1)} or should drill a specific concept first.",
+  "actionableSteps": ["2 to 4 short concrete practice instructions naming specific Concept/Topic, Level (1-20), Question Count (10-100), and Timer Mode (Countdown or Stopwatch)."],
   "recommendation": "level_up | repeat_level | step_back",
   "recommendedLevel": <integer 1..20>,
   "recommendedQuestionCount": <one of 10,20,30,40,50,60,70,80,90,100>,
-  "weakAreasTag": "2-4 short comma-separated tags for spreadsheet cell (e.g. 'mult-2x1, late-fatigue')",
+  "weakAreasTag": "2-4 short comma-separated tags for spreadsheet cell (e.g. '2D-7-Rows, 4÷1-Div')",
   "summaryNote": "Max 150 chars crisp coach note for the Excel/Score Sheet AI Improvement Notes column."
 }`;
 
@@ -386,7 +394,7 @@ Respond ONLY with valid JSON matching this exact schema:
           ],
           generationConfig: {
             temperature: 0.3,
-            maxOutputTokens: 600,
+            maxOutputTokens: 650,
             responseMimeType: "application/json",
           },
         }),
@@ -446,7 +454,7 @@ Respond ONLY with valid JSON matching this exact schema:
         Array.isArray(parsed.actionableSteps) && parsed.actionableSteps.length > 0
           ? parsed.actionableSteps.slice(0, 4).map(String)
           : [
-              `Practice Level ${session.level} with ${session.questionCount} questions in Countdown mode.`,
+              `Practice ${session.conceptLabel} with ${session.questionCount} questions in Countdown mode.`,
             ],
       recommendation: rec,
       recommendedLevel: Math.max(

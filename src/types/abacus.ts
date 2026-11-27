@@ -17,18 +17,48 @@ export type OperationTag =
   | "small-friends"
   | "big-friends"
   | "carry-borrow-2d"
-  | "3d-add-sub"
-  | "4d-add-sub"
-  | "5d-add-sub"
+  | "add-2d-5r"
+  | "add-2d-7r"
+  | "add-2d-9r"
+  | "add-3d-5r"
+  | "add-4d-5r"
+  | "add-5d"
   | "mult-2x1"
   | "mult-3x1"
+  | "mult-4x1"
   | "mult-2x2"
   | "mult-3x2"
-  | "div-exact"
+  | "mult-4x2"
+  | "div-concept"
+  | "div-2x1"
+  | "div-3x1"
+  | "div-4x1"
+  | "div-4x2"
+  | "div-5x2"
+  | "visualization"
   | "decimals"
   | "negatives"
   | "speed-chain"
   | "flash-mental";
+
+export type ConceptCategory =
+  | "Exam / Mixed"
+  | "Add/Sub"
+  | "Multiplication"
+  | "Division"
+  | "Visualization";
+
+export interface ConceptDrill {
+  key: string;
+  label: string;
+  fullLabel: string;
+  category: ConceptCategory;
+  description: string;
+  operations: OperationTag[];
+  targetSecPerQuestion: number;
+  isVisualization?: boolean;
+  flashMsPerRow?: number;
+}
 
 export interface LevelDefinition {
   level: number;
@@ -40,6 +70,7 @@ export interface LevelDefinition {
   targetSecPerQuestion: number;
   allowDecimals: boolean;
   allowNegatives: boolean;
+  syllabusNote?: string;
 }
 
 export interface QuestionItem {
@@ -53,6 +84,8 @@ export interface QuestionItem {
   correctAnswer: number;
   abacusHint: string;
   targetSec: number;
+  isVisualization?: boolean;
+  flashMsPerRow?: number;
 }
 
 export interface QuestionAttempt {
@@ -110,6 +143,8 @@ export interface TestSessionRecord {
   profileId: string;
   profileName: string;
   level: number;
+  conceptKey: string;
+  conceptLabel: string;
   questionCount: QuestionCountOption;
   timerMode: TimerMode;
   countdownLimitSec: number | null;
