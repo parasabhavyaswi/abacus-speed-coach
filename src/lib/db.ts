@@ -24,10 +24,20 @@ function getSupabaseConfig(): { url: string; key: string } | null {
   const url =
     process.env.SUPABASE_URL?.trim() ||
     process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
+    process.env.SUPABASE_SUPABASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_SUPABASE_URL?.trim() ||
+    process.env.STORAGE_SUPABASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_STORAGE_SUPABASE_URL?.trim() ||
+    process.env.STORAGE_URL?.trim() ||
     "";
   const key =
     process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.SUPABASE_SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.STORAGE_SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.STORAGE_SERVICE_ROLE_KEY?.trim() ||
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_SUPABASE_ANON_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_STORAGE_SUPABASE_ANON_KEY?.trim() ||
     "";
   if (!url || !key || url.includes("your-project-id")) {
     return null;
